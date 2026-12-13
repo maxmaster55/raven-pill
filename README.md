@@ -1,144 +1,147 @@
 # raven-pill
 
-Part of [Raven OS](https://github.com/ravenos-dev). Optical padding for fully rounded pills in Jetpack Compose: buttons,
-chips and text fields whose round ends no longer steal room from the text or push icons off-centre. Technique from
-Ariakit's pill-button reel.
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF.svg)](https://kotlinlang.org)
+[![API](https://img.shields.io/badge/Android_API-26%2B-3DDC84.svg)](https://developer.android.com)
 
-| | |
-|---|---|
-| **Language** | Kotlin, Jetpack Compose, Material 3 |
-| **Module** | `pill` (coordinates `dev.ravenos.pill:pill`), minSdk 26 |
-| **Status** | 0.1.0 |
+**Optical padding for fully rounded pills in Jetpack Compose** — buttons, chips, and text fields whose round ends never steal room from text or push icons off-centre. Inspired by Ariakit's pill-button geometry.
 
-## The rule
+<p align="center">
+  <img src="docs/img/hero-comparison.png" width="840" alt="Naive symmetric padding vs raven-pill optical padding">
+</p>
 
-A pill of height `h` has a real corner radius `r = h / 2` (never a CSS-style `999`).
+<p align="center">
+  <img src="docs/img/optical-shift.gif" width="840" alt="Animated toggle between naive padding and optical pill padding">
+</p>
 
-- **Text at an end** gets `padding + r * (1 - π/4)`. The curve cuts both corners of that end; each loses
-  `r² - πr²/4`, and spreading the two over the end's height `2r` gives `r(1 - π/4)`. A 32 dp pill (r = 16) adds
-  about 3.4 dp, or its 16 dp of padding reads as 12.
-- **An icon at an end** sits concentric with the round end: `(h - iconSize) / 2` from the edge, the same as above and
-  below it. That is usually less than the padding, so the icon is pulled into it (a negative inset).
-- **Each part owns its edge room**, applied to the first and last child. Icon at the start, at the end, at both ends,
-  or alone (then the pill is a plain circle with the icon centred) all come out right, and the insets stay right when
-  the height or padding changes because they are derived.
+## Why optical padding?
 
-`PillMath` holds the formulas (pure Kotlin, unit-tested); `PillDefaults` has the Dp forms.
+A pill of height `h` has a real corner radius `r = h / 2` (never a CSS-style `999dp`).
 
-## API
+| Edge element | Formula | Visual result |
+|---|---|---|
+| **Text at an end** | `padding + r * (1 - π/4)` | Compensates for the `r² - πr²/4` area clipped from each rounded corner (~`+3.4 dp` on a `32 dp` pill) |
+| **Icon at an end** | `(h - iconSize) / 2` | Sits strictly concentric with the semicircular cap (equal margin top, bottom, and side) |
+| **Icon-only pill** | `width = height` | Collapses cleanly into a circle with the icon centred |
+
+Each child owns its own edge room, applied to the first and last child. Leading icon, trailing icon, both, or icon-only all work automatically — including right-to-left (RTL) layouts and dynamic height changes. `PillMath` holds the pure-Kotlin formulas; `PillDefaults` exposes the `Dp` forms.
+
+## Quick Examples
+
+### Buttons & Chips
 
 ```kotlin
-// Material 3 Button / OutlinedButton / TextButton with optical padding. Mark icons with pillIcon().
+// Material 3 Button / OutlinedButton / TextButton with optical padding.
+// Mark edge icons with Modifier.pillIcon().
 PillButton(onClick = review) {
-    Icon(Icons.Filled.Check, null, Modifier.size(ButtonDefaults.IconSize).pillIcon())
-    Text("Review")
+    Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(ButtonDefaults.IconSize).pillIcon())
+    Text("Review Changes")
 }
+
+PillOutlinedButton(onClick = share) {
+    Text("Share")
+    Icon(Icons.Filled.Share, contentDescription = null, Modifier.size(ButtonDefaults.IconSize).pillIcon())
+}
+
 PillTextButton(onClick = cancel) { Text("Cancel") }
 
-// Material 3 AssistChip, fully rounded.
-PillChip(onClick = {}, label = { Text("Tailnet") }, leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) })
+// Material 3 AssistChip, fully rounded with concentric leading icon.
+PillChip(
+    onClick = {},
+    label = { Text("Tailnet") },
+    leadingIcon = { Icon(icon, contentDescription = null, Modifier.size(18.dp)) }
+)
+```
 
-// Single-line Material 3 text field as a pill (BasicTextField + TextFieldDefaults.DecorationBox).
-PillTextField(value, onValueChange, placeholder = { Text("Ask Raven") }, trailingIcon = { SendButton() })
-// Password or error pills: visualTransformation and isError work as on Material's TextField. Set the size with
-// `height`, not Modifier.height: the radius, optical padding and icon positions are computed from it.
-PillTextField(pin, onPin, visualTransformation = PasswordVisualTransformation(), isError = wrong, height = 48.dp)
+### Pill Text Field
 
-// The layout itself, for any pill-shaped container.
+```kotlin
+// Single-line Material 3 text field as a pill (BasicTextField + DecorationBox).
+// Set size with `height`, not Modifier.height, so radius and icon insets derive from it.
+PillTextField(
+    value = query,
+    onValueChange = { query = it },
+    placeholder = { Text("Ask Raven anything...") },
+    trailingIcon = { SendButton() },
+    height = 52.dp
+)
+
+// Password & error states work identically to Material's TextField:
+PillTextField(
+    value = pin,
+    onValueChange = onPin,
+    visualTransformation = PasswordVisualTransformation(),
+    isError = wrong,
+    height = 48.dp
+)
+```
+
+### Custom Pill Containers
+
+```kotlin
+// Use PillContent inside any pill-shaped Surface:
 Surface(shape = CircleShape) {
-    PillContent(height = 32.dp, padding = 16.dp) { Icon(..., Modifier.pillIcon()); Text("Label") }
+    PillContent(height = 32.dp, padding = 16.dp) {
+        Icon(Icons.Filled.Star, contentDescription = null, Modifier.pillIcon())
+        Text("Featured")
+    }
 }
 
-// For an icon in a slot Material lays out itself: make it concentric with the round end.
+// Or pull an icon in a Material-managed slot concentric with the round end:
 Modifier.pillEdgeIcon(pillHeight = 56.dp, side = PillSide.End, hostInset = 0.dp)
 ```
 
-The wrappers keep everything of Material's components (colours, states, elevation, ripple, 48 dp touch target) and
-replace only the horizontal content padding. Buttons start from Material's own padding (`ButtonDefaults`: 24 dp,
-12 dp for text buttons) and keep its 58 dp minimum width except when icon-only. Right-to-left layouts mirror the ends.
-Motion is untouched: anything inside (a morphing send button, a spinner) animates as before.
+All wrappers keep Material 3's colours, elevation, ripple, and `48 dp` touch target — only horizontal content padding is replaced. Motion inside the pill (spinners, morphing send buttons) animates untouched.
 
-## Use it from an app
+## Install (git submodule + `includeBuild`)
 
-Add the repository as a git submodule pinned to a tag or commit, then include it:
+There is no Maven Central artifact yet; pin the repository as a git submodule:
 
-```sh
-git submodule add https://github.com/ravenos-dev/raven-pill libs/raven-pill
+```bash
+git submodule add https://github.com/maxmaster55/raven-pill libs/raven-pill
 git submodule update --init --recursive
 ```
 
 ```kotlin
-// settings.gradle.kts (recommended): the root sets group dev.ravenos.pill on subprojects.
+// settings.gradle.kts (recommended)
 includeBuild("libs/raven-pill")
+
 // app/build.gradle.kts
-implementation("dev.ravenos.pill:pill")
+dependencies {
+    implementation("dev.ravenos.pill:pill")
+}
 ```
 
-Or include the module directory under your own plugins (`pill/build.gradle.kts` applies `com.android.library`,
-`org.jetbrains.kotlin.android` and `org.jetbrains.kotlin.plugin.compose` without versions):
+Alternatively, include the module directly under your own plugins (`pill/build.gradle.kts` applies plugins without versions):
 
 ```kotlin
 include(":pill")
 project(":pill").projectDir = file("libs/raven-pill/pill")
 ```
 
-With `includeBuild`, the app must use the same AGP (8.11.1) and Kotlin (2.2.0) as this build: AGP refuses two versions
-of itself in one composite build.
+> With `includeBuild`, the consuming app must use the same AGP (`8.11.1`) and Kotlin (`2.2.0`) versions as this build.
 
-## Build and test
+## Build & Test
 
-```sh
+```bash
 ./gradlew :pill:build                                 # library, unit tests, lint
 ./gradlew -p sample assembleDebug                     # sample via includeBuild("..")
 ./gradlew -p sample -Ppill.include=true assembleDebug # sample via include() of pill/
 ```
 
-Tests: `PillMathTest` checks the formulas (radius * (1 - π/4), icon-only circle, start/end/both). `PillRenderTest`
-renders the components under Robolectric (native graphics, xxhdpi) and measures them: icons concentric with the round
-end (equal space above, below and at the edge) and text insets equal to the formula, for `PillContent`, the buttons,
-the chip and the text field, also right-to-left, a zero-width child (an empty icon slot) changing nothing, and the
-text field's password transformation. Both unit-test variants run them (`ui-test-manifest` is a `testImplementation`).
-
-The sample app shows each case twice, plain padding against optical padding, with the round-end circles drawn as
-guides, plus the Material components next to their wrappers.
-
-CI is in `.github/ci.yml.pending` until the token has the `workflow` scope.
+- **`PillMathTest`** verifies the geometry formulas (`r(1 - π/4)`, icon-only circle, start/end/both).
+- **`PillRenderTest`** renders every component under Robolectric (native graphics, xxhdpi) and asserts concentric icon margins and exact optical text insets, including RTL and password transformation.
+- **`sample/`** displays each component side-by-side (naive vs optical) with round-end circle guides drawn live.
 
 ## Support
 
 | | |
 |---|---|
-| minSdk | 26 (sample app: 29) |
-| ABIs | none (pure Kotlin) |
-| Toolchain | JDK 17+, Android SDK (compileSdk 36) |
-| Maven artifact | none: consume as a git submodule (below) |
-| Status | pre-1.0, API may change |
-
-## Install (git submodule + includeBuild)
-
-There is no Maven publishing. Pin the library as a submodule:
-
-```bash
-git submodule add https://github.com/ravenos-dev/raven-pill libs/raven-pill
-git submodule update --init --recursive
-```
-
-```kotlin
-// settings.gradle.kts
-includeBuild("libs/raven-pill")
-
-// module build.gradle.kts
-dependencies { implementation("dev.ravenos.pill:pill") }
-```
-
-The app must use the same AGP and Kotlin versions as this build (Gradle refuses two AGP versions in one composite).
-Alternatively `include()` the module directory under your own plugins; its build script applies plugins without versions.
-
-
-## Contributing and security
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Licensed under Apache-2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+| **Min SDK** | 26 (sample app: 29) |
+| **ABIs** | Pure Kotlin (no native code) |
+| **Toolchain** | JDK 17+, Android SDK (`compileSdk 36`), Kotlin 2.2+ |
+| **Status** | `0.1.0` (pre-1.0, API may change) |
 
 ## License
 
-Apache-2.0
+Apache-2.0 — see [LICENSE](LICENSE), [NOTICE](NOTICE), [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md).
